@@ -9,9 +9,8 @@ One native mod (`.asi`) for VODKA, the Xbox Series compatibility layer, for the 
 ## Install
 
 1. In the VODKA launcher, open **Mods** and select **Open folder**.
-2. **Delete the separate mods if you have them:** `VI-WeaponsAnywhere`, `VI-Cover` and `VI-NoMovementRestriction` (the `.asi` and `.ini` of each).
-3. Copy `killanyone.asi` into that `mods` folder. That is the only file you need.
-4. Start the game.
+2. Copy `killanyone.asi` into that `mods` folder. That is the only file you need.
+3. Start the game.
 
 If a separate mod is still installed, killanyone leaves that part to it and says so in the log.
 
@@ -118,4 +117,3 @@ Needs `clang`, `lld-link`, `llvm-dlltool`, `nasm` and `python3` (no Windows SDK 
 
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the original PS5 "Weapons anywhere" and "Dismemberment" patches that the weapons part and the optional Dismemberment mod are ported from
 - **[Sprint Indoors & Hotel Fast Travel](https://gitlab.com/Derksniff/gta6-sprint-indoors-hotel-fast-travel)** by Derksniff: the idea of using the game's ped config flags to sprint indoors and run in shops, used in the movement part
-- **[VODKA](https://github.com/skuza-oss/vodka)** and its contributors: the Xbox Series compatibility layer that loads the mod
