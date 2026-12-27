@@ -1,0 +1,22 @@
+LIBRARY "KERNEL32.dll"
+EXPORTS
+    Beep
+CloseHandle
+CreateDirectoryW
+CreateFileW
+CreateThread
+DisableThreadLibraryCalls
+FlushInstructionCache
+GetCurrentProcess
+GetFileAttributesW
+GetModuleFileNameW
+GetModuleHandleW
+GetPrivateProfileIntW
+GetPrivateProfileStringW
+GetTickCount64
+ReadProcessMemory
+Sleep
+VirtualAlloc
+VirtualProtect
+VirtualQuery
+WriteFile
