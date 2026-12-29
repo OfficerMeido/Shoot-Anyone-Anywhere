@@ -1,6 +1,6 @@
-# killanyone for VODKA
+# killanyone 1.4 for vodka-continued and Tequila
 
-One native mod (`.asi`) for VODKA, the Xbox Series compatibility layer, for the Xbox Series build of GTA VI (`game_scarlett_master.exe`, version **1.0.2.1**). It combines three mods:
+One native mod (`.asi`) for **VODKA** and **Tequila** (classic and native mode), for the Xbox Series build of GTA VI (`game_scarlett_master.exe`, version **1.0.2.1**). It combines three mods:
 
 - **VI Weapons Anywhere 2.3:** draw, aim, fire and fight anywhere, kill any NPC, use guns in missions that lock them, and have shootouts with police inside buildings.
 - **VI Cover 1.0:** take cover against walls indoors.
@@ -8,9 +8,10 @@ One native mod (`.asi`) for VODKA, the Xbox Series compatibility layer, for the 
 
 ## Install
 
-1. In the VODKA launcher, open **Mods** and select **Open folder**.
-2. Copy `killanyone.asi` into that `mods` folder. That is the only file you need.
-3. Start the game.
+1. Open the launcher (VODKA or Tequila), go to **Mods** and select **Open folder**. On Tequila this is the `mods` folder next to the main `tequila.exe`, not the `native` folder.
+2. **Delete the separate mods if you have them:** `VI-WeaponsAnywhere`, `VI-Cover` and `VI-NoMovementRestriction` (the `.asi` and `.ini` of each).
+3. Copy `killanyone.asi` into that `mods` folder. That is the only file you need.
+4. Start the game.
 
 If a separate mod is still installed, killanyone leaves that part to it and says so in the log.
 
@@ -107,13 +108,15 @@ Some scanners may flag the mod. It changes the game's code in memory while the g
 
 ## How it works
 
-VODKA loads the mod before it maps the game. The mod waits for the game image in memory and checks that it is build 1.0.2.1. It only changes code that is still the original, so another game build is left alone.
+On VODKA and Tequila classic, the mod waits for the game to appear in memory. In Tequila native, the program itself is the game, so the mod makes its changes while it is being loaded. Either way it first checks that the game is build 1.0.2.1. It only changes code that is still the original, so another game build is left alone.
 
 ## Build from source
 
-Needs `clang`, `lld-link`, `llvm-dlltool`, `nasm` and `python3` (no Windows SDK or C runtime). Run `src/build.sh`. `src/killanyone.c` starts the three parts, which are in `src/weapons`, `src/cover` and `src/movement`.
+Needs `clang`, `lld-link`, `llvm-dlltool`, `nasm` and `python3` (no Windows SDK or C runtime). Run `src/build.sh`. It also builds `NoMovementRestrictions.asi`. `src/killanyone.c` starts the three parts, which are in `src/weapons`, `src/cover` and `src/movement`.
 
 ## Credits
 
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the original PS5 "Weapons anywhere" and "Dismemberment" patches that the weapons part and the optional Dismemberment mod are ported from
 - **[Sprint Indoors & Hotel Fast Travel](https://gitlab.com/Derksniff/gta6-sprint-indoors-hotel-fast-travel)** by Derksniff: the idea of using the game's ped config flags to sprint indoors and run in shops, used in the movement part
+- **[vodka-continued](https://codefloe.com/ClemEsBot1/vodka-continued)** and its contributors: the Xbox Series compatibility layer that loads the mod
+- **[Tequila](https://github.com/recompdev/tequila)** and its contributors: the NVIDIA RTX layer with a native mode. Its source showed how native mode loads mods
