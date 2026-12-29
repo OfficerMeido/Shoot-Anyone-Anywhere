@@ -19,7 +19,7 @@ IMPORT HANDLE WINAPI GetModuleHandleW(const WCHAR *);
 IMPORT BOOL WINAPI DisableThreadLibraryCalls(HANDLE);
 IMPORT void WINAPI Sleep(u32);
 #include "ka.h"
-#define VERSION "1.3"
+#define VERSION "1.4"
 
 /* the compiler may emit calls to these */
 void *memcpy(void *d, const void *s, SIZE_T n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
@@ -72,7 +72,7 @@ BOOL WINAPI DllMain(HANDLE inst, u32 reason, void *res) {
         int have = GetFileAttributesW(m) != 0xFFFFFFFFu;
         const WCHAR *el = L".log"; for (u32 i = 0; i < 5; i++) m[dot + i] = el[i];
         g_file = CreateFileW(m, 0x40000000, 1, 0, 2, 0x80, 0);   /* GENERIC_WRITE, share read, CREATE_ALWAYS */
-        ka_log(KA_MAIN, "killanyone " VERSION " for VODKA (GTA VI Xbox Series 1.0.2.1): weapons anywhere, cover and no movement restrictions\r\n");
+        ka_log(KA_MAIN, "killanyone " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1): weapons anywhere, cover and no movement restrictions\r\n");
         ka_log(KA_MAIN, have ? "settings: from the .ini next to the mod\r\n" : "settings: built in, everything on (no .ini needed)\r\n");
         ka_start_movement(inst); ka_start_weapons(inst); ka_start_cover(inst);
     }

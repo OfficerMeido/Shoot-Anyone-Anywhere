@@ -11,5 +11,12 @@ for f in killanyone weapons/vi_weapons_anywhere cover/vi_cover movement/vi_no_mo
 done
 lld-link /dll /nologo /entry:DllMain /nodefaultlib /subsystem:windows /machine:x64 /opt:ref /out:../killanyone.asi \
   killanyone.obj vi_weapons_anywhere.obj vi_cover.obj vi_no_movement_restriction.obj kernel32.lib
-rm -f ../killanyone.lib *.obj kernel32.lib
-echo built ../killanyone.asi
+# the movement part as a mod of its own
+for f in only vi_no_movement_restriction; do
+  clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-stack-protector -fno-builtin -mno-stack-arg-probe \
+    -fms-extensions -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DVERSION='"1.1"' -c movement/$f.c -o $f.obj
+done
+lld-link /dll /nologo /entry:DllMain /nodefaultlib /subsystem:windows /machine:x64 /opt:ref /out:../NoMovementRestrictions.asi \
+  only.obj vi_no_movement_restriction.obj kernel32.lib
+rm -f ../*.lib *.obj kernel32.lib
+echo built ../killanyone.asi and ../NoMovementRestrictions.asi
