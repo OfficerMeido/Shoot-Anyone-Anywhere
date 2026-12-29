@@ -1,4 +1,4 @@
-/* VI No Movement Restriction for VODKA (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
+/* VI No Movement Restriction for VODKA and Tequila (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
    The player character moves inside buildings as outside: no forced slow walk, no scripted control lock,
    running and sprinting indoors.
 
@@ -63,7 +63,9 @@ IMPORT BOOL WINAPI DisableThreadLibraryCalls(HANDLE);
 
 #define GAME_STAMP 0x6AF783D4u
 #define GAME_SIZE 0xB06D000u
+#ifndef VERSION
 #define VERSION "1.0"
+#endif
 #define PED_GLOBAL 0xAB56E38u      /* player ped pointer */
 #define FLAGS_COMP 0x4EF6280u      /* ped id -> ped config flags component */
 #define DEFAULT_RULES L"1,5,6,9,10,14,22,23,31,55,56,62,74"
@@ -128,7 +130,20 @@ static void options(void) {
     g_shop = all && GetPrivateProfileIntW(S, L"run_in_shops", 1, g_ini) != 0;
 }
 
+/* Tequila native: the program that loads this mod is the game itself (a copy of the game's exe with two sections added at its end, so a
+   larger SizeOfImage; nothing in it has moved). Elsewhere the game is an image that the program loads. */
+static u64 own_game(void) {
+    u64 b = (u64)GetModuleHandleW(0); u8 h[2]; u32 pe, id[2];
+    if (b && peek(b, h, 2) && h[0] == 'M' && h[1] == 'Z' && peek(b + 0x3c, &pe, 4) && pe < 0x1000 &&
+        peek(b + pe + 8, &id[0], 4) && peek(b + pe + 0x50, &id[1], 4) && id[0] == GAME_STAMP && id[1] >= GAME_SIZE && id[1] < GAME_SIZE + 0x1000000u) return b;
+    return 0;
+}
+/* There this runs while the mod is being loaded, before the game's first instruction and before Tequila makes its own changes, so nobody else is
+   writing to the code. What has to go on during play gets a thread of its own. */
+static void run(u32(WINAPI *f)(void *), void *arg) { HANDLE t = CreateThread(0, 0, f, arg, 0, 0); if (t) CloseHandle(t); }
+
 static u64 find_game(void) {
+    u64 mine = own_game(); if (mine) return mine;
     u64 own = (u64)GetModuleHandleW(0), me = (u64)g_self, a = 0x10000;
     MBI m;
     while (a < 0x7FFFFFFF0000ull && VirtualQuery((void *)a, &m, sizeof m)) {
@@ -258,10 +273,11 @@ static void flag_loop(u64 base) {
     }
 }
 
+static u32 WINAPI later(void *arg) { flag_loop((u64)arg); return 0; }
 static u32 WINAPI worker(void *arg) {
-    (void)arg;
+    int now = arg != 0;
     paths();
-    logs("VI No Movement Restriction " VERSION " for VODKA (GTA VI Xbox Series 1.0.2.1)\r\n");
+    logs("VI No Movement Restriction " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1)\r\n");
     options();
     int any = g_sprint || g_shop;
     for (int i = 1; i < NFIX; i++) any |= fix_on[i];
@@ -272,15 +288,17 @@ static u32 WINAPI worker(void *arg) {
         if (!base) base = find_game();
         if (base) {
             int bad = -1, r = check(base, &bad);
-            if (r == 2) { logs("game at "); logx(base); logs(": already patched\r\n"); flag_loop(base); break; }
+            if (r == 2) { logs("game at "); logx(base); logs(": already patched\r\n"); if (now) { run(later, (void *)base); return 0; } flag_loop(base); break; }
             if (r == 0) {
                 if (ka_standalone(KA_MOVEMENT)) return 0;
-                logs("game at "); logx(base); logs("\r\n");
+                logs("game at "); logx(base); if (now) logs(" (Tequila native: the program is the game)"); logs("\r\n");
                 int n = patch(base);
                 logs("patched ("); logd((u64)n); logs(" changes)\r\n");
+                if (now) { run(later, (void *)base); return 0; }
                 flag_loop(base);
                 break;
             }
+            if (now) { run(worker, 0); return 0; }   /* the code is not the original yet: wait for it as elsewhere */
             if (bad != reported && GetTickCount64() - start > 20000) {
                 reported = bad;
                 logs("game at "); logx(base); logs(": code differs at +"); logx(PATCHES[bad].rva);
@@ -297,6 +315,5 @@ static u32 WINAPI worker(void *arg) {
 
 void ka_start_movement(HANDLE inst) {
     g_self = inst;
-    HANDLE t = CreateThread(0, 0, worker, 0, 0, 0);
-    if (t) CloseHandle(t);
+    if (own_game()) worker((void *)1); else run(worker, 0);
 }
