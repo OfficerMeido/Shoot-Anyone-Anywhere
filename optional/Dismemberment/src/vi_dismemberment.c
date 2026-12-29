@@ -1,4 +1,4 @@
-/* VI Dismemberment for VODKA (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
+/* VI Dismemberment for VODKA and Tequila (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
    Port of VI-Patch Gore > "Dismemberment" (+ Gore dead bodies, Explosion dismemberment) to a native .asi mod.
 
    VODKA loads every .asi/.dll in its mods folder before it maps the game. This mod starts a thread that waits
@@ -66,7 +66,7 @@ IMPORT u32 WINAPI GetPrivateProfileStringW(const WCHAR *, const WCHAR *, const W
 
 #define GAME_STAMP 0x6AF783D4u
 #define GAME_SIZE 0xB06D000u
-#define VERSION "1.2"
+#define VERSION "1.3"
 
 void *memcpy(void *d, const void *s, SIZE_T n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
 void *memset(void *d, int c, SIZE_T n) { u8 *a = d; while (n--) *a++ = (u8)c; return d; }
@@ -127,7 +127,20 @@ static void options(void) {
     fix_on[6] = all && GetPrivateProfileIntW(S, L"mission_npcs", 1, g_ini) != 0;
 }
 
+/* Tequila native: the program that loads this mod is the game itself (a copy of the game's exe with two sections added at its end, so a
+   larger SizeOfImage; nothing in it has moved). Elsewhere the game is an image that the program loads. */
+static u64 own_game(void) {
+    u64 b = (u64)GetModuleHandleW(0); u8 h[2]; u32 pe, id[2];
+    if (b && peek(b, h, 2) && h[0] == 'M' && h[1] == 'Z' && peek(b + 0x3c, &pe, 4) && pe < 0x1000 &&
+        peek(b + pe + 8, &id[0], 4) && peek(b + pe + 0x50, &id[1], 4) && id[0] == GAME_STAMP && id[1] >= GAME_SIZE && id[1] < GAME_SIZE + 0x1000000u) return b;
+    return 0;
+}
+/* There this runs while the mod is being loaded, before the game's first instruction and before Tequila makes its own changes, so nobody else is
+   writing to the code. What has to go on during play gets a thread of its own. */
+static void run(u32(WINAPI *f)(void *), void *arg) { HANDLE t = CreateThread(0, 0, f, arg, 0, 0); if (t) CloseHandle(t); }
+
 static u64 find_game(void) {
+    u64 mine = own_game(); if (mine) return mine;
     u64 own = (u64)GetModuleHandleW(0), me = (u64)g_self, a = 0x10000;
     MBI m;
     while (a < 0x7FFFFFFF0000ull && VirtualQuery((void *)a, &m, sizeof m)) {
@@ -227,11 +240,20 @@ static int patch(u64 base) {
     return made;
 }
 
+static u64 g_start;
+static void loop(void) {
+    if (fix_on[6]) for (u32 a = 0, b = 0, d = 0, lines = 0; lines < 500; Sleep(2000)) {
+        if (g_cnt[0] == a && g_cnt[1] == b && g_cnt[2] == d) continue;
+        a = g_cnt[0]; b = g_cnt[1]; d = g_cnt[2]; lines++;
+        logs("  t="); logd((GetTickCount64() - g_start) / 1000); logs("s limb checks: allowed "); logd(a); logs(", refused by the game "); logd(b); logs(", protected "); logd(d); logs("\r\n");
+    }
+}
+static u32 WINAPI later(void *arg) { (void)arg; loop(); CloseHandle(g_logf); return 0; }
 static u32 WINAPI worker(void *arg) {
-    (void)arg;
+    int now = arg != 0;
     paths();
     g_logf = CreateFileW(g_log, 0x40000000, 1, 0, 2, 0x80, 0);
-    logs("VI Dismemberment " VERSION " for VODKA (GTA VI Xbox Series 1.0.2.1)\r\n");
+    logs("VI Dismemberment " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1)\r\n");
     options();
     int any = 0;
     for (int i = 1; i < NFIX; i++) any |= fix_on[i];
@@ -244,16 +266,15 @@ static u32 WINAPI worker(void *arg) {
             int bad = -1, r = check(base, &bad);
             if (r == 2) { logs("game at "); logx(base); logs(": already patched\r\n"); break; }
             if (r == 0) {
-                logs("game at "); logx(base); logs("\r\n");
+                logs("game at "); logx(base); if (now) logs(" (Tequila native: the program is the game)"); logs("\r\n");
                 int n = patch(base);
                 logs("patched ("); logd((u64)n); logs(" changes)\r\n");
-                if (fix_on[6]) for (u32 a = 0, b = 0, d = 0, lines = 0; lines < 500; Sleep(2000)) {
-                    if (g_cnt[0] == a && g_cnt[1] == b && g_cnt[2] == d) continue;
-                    a = g_cnt[0]; b = g_cnt[1]; d = g_cnt[2]; lines++;
-                    logs("  t="); logd((GetTickCount64() - start) / 1000); logs("s limb checks: allowed "); logd(a); logs(", refused by the game "); logd(b); logs(", protected "); logd(d); logs("\r\n");
-                }
+                g_start = start;
+                if (now) { run(later, 0); return 0; }
+                loop();
                 break;
             }
+            if (now) { CloseHandle(g_logf); run(worker, 0); return 0; }   /* the code is not the original yet: wait for it as elsewhere */
             if (bad != reported && GetTickCount64() - start > 20000) {
                 reported = bad;
                 logs("game at "); logx(base); logs(": code differs at +"); logx(PATCHES[bad].rva);
@@ -273,8 +294,7 @@ BOOL WINAPI DllMain(HANDLE inst, u32 reason, void *res) {
     if (reason == 1) {
         g_self = inst;
         DisableThreadLibraryCalls(inst);
-        HANDLE t = CreateThread(0, 0, worker, 0, 0, 0);
-        if (t) CloseHandle(t);
+        if (own_game()) worker((void *)1); else run(worker, 0);
     }
     return 1;
 }
