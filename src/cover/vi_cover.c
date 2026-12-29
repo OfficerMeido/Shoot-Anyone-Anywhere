@@ -1,4 +1,4 @@
-/* VI Cover, the cover part of killanyone for VODKA (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
+/* VI Cover, the cover part of killanyone for VODKA and Tequila (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
    Lets the player character take cover against walls indoors. Waits for the game image, checks every place it changes, and only
    changes code that is still the original. Options: section [Cover] of killanyone.ini (optional). */
 
@@ -86,7 +86,20 @@ static void paths(void) {
     for (u32 i = 0; i < 5; i++) { g_ini[dot + i] = ei[i]; g_log[dot + i] = el[i]; }
 }
 
+/* Tequila native: the program that loads this mod is the game itself (a copy of the game's exe with two sections added at its end, so a
+   larger SizeOfImage; nothing in it has moved). Elsewhere the game is an image that the program loads. */
+static u64 own_game(void) {
+    u64 b = (u64)GetModuleHandleW(0); u8 h[2]; u32 pe, id[2];
+    if (b && peek(b, h, 2) && h[0] == 'M' && h[1] == 'Z' && peek(b + 0x3c, &pe, 4) && pe < 0x1000 &&
+        peek(b + pe + 8, &id[0], 4) && peek(b + pe + 0x50, &id[1], 4) && id[0] == GAME_STAMP && id[1] >= GAME_SIZE && id[1] < GAME_SIZE + 0x1000000u) return b;
+    return 0;
+}
+/* There this runs while the mod is being loaded, before the game's first instruction and before Tequila makes its own changes, so nobody else is
+   writing to the code. What has to go on during play gets a thread of its own. */
+static void run(u32(WINAPI *f)(void *), void *arg) { HANDLE t = CreateThread(0, 0, f, arg, 0, 0); if (t) CloseHandle(t); }
+
 static u64 find_game(void) {
+    u64 mine = own_game(); if (mine) return mine;
     u64 own = (u64)GetModuleHandleW(0), me = (u64)g_self, a = 0x10000;
     MBI m;
     while (a < 0x7FFFFFFF0000ull && VirtualQuery((void *)a, &m, sizeof m)) {
@@ -132,9 +145,9 @@ static int code_ready(u64 base) {
 }
 
 static u32 WINAPI worker(void *arg) {
-    (void)arg;
+    int now = arg != 0;
     paths();
-    logs("VI Cover " VERSION " for VODKA (GTA VI Xbox Series 1.0.2.1)\r\n");
+    logs("VI Cover " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1)\r\n");
     int any = GetPrivateProfileIntW(L"Cover", L"enabled", 1, g_ini) != 0;   /* 1.0 on its own ignored this */
     if (!any) { logs("everything is off in the ini; nothing to do\r\n"); return 0; }
     u64 start = GetTickCount64(), base = 0, seen = 0;
@@ -142,10 +155,11 @@ static u32 WINAPI worker(void *arg) {
         if (!base) { base = find_game(); seen = GetTickCount64(); }
         if (base) {
             /* wait until the game's code is in place: the places this part changes hold the original code (or, after 20 s, whatever is there) */
+            if (now && !code_ready(base)) { run(worker, 0); return 0; }   /* wait for it as elsewhere */
             if (!code_ready(base) && GetTickCount64() - seen < 20000) { Sleep(1); continue; }
             {
                 if (ka_standalone(KA_COVER)) return 0;
-                logs("game at "); logx(base); logs("\r\n");
+                logs("game at "); logx(base); if (now) logs(" (Tequila native: the program is the game)"); logs("\r\n");
                 if (GetPrivateProfileIntW(L"Cover", L"keep_searching", 1, g_ini)) {
                     /* The player's cover runner 0xAF30A0 stops running the cover module while a cover entry is requested
                        (flags +0x35C14 0x0A) and no cover spot (+0x35880) is chosen yet: at an indoor wall the module
@@ -294,6 +308,5 @@ static u32 WINAPI worker(void *arg) {
 
 void ka_start_cover(HANDLE inst) {
     g_self = inst;
-    HANDLE t = CreateThread(0, 0, worker, 0, 0, 0);
-    if (t) CloseHandle(t);
+    if (own_game()) worker((void *)1); else run(worker, 0);
 }
