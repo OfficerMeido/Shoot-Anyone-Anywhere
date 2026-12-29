@@ -1,4 +1,4 @@
-/* VI Weapons Anywhere for VODKA (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
+/* VI Weapons Anywhere for VODKA and Tequila (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe).
    Port of VI-Patch "Weapons anywhere" (PS5 fixes 1-4 and 6-11) to a native .asi / .dll mod.
 
    VODKA loads every .asi/.dll in its mods folder before it maps the game. This mod starts a thread that waits
@@ -141,7 +141,20 @@ static void options(void) {
 }
 
 /* The game image: a committed allocation whose first page is a PE header with this build's id. */
+/* Tequila native: the program that loads this mod is the game itself (a copy of the game's exe with two sections added at its end, so a
+   larger SizeOfImage; nothing in it has moved). Elsewhere the game is an image that the program loads. */
+static u64 own_game(void) {
+    u64 b = (u64)GetModuleHandleW(0); u8 h[2]; u32 pe, id[2];
+    if (b && peek(b, h, 2) && h[0] == 'M' && h[1] == 'Z' && peek(b + 0x3c, &pe, 4) && pe < 0x1000 &&
+        peek(b + pe + 8, &id[0], 4) && peek(b + pe + 0x50, &id[1], 4) && id[0] == GAME_STAMP && id[1] >= GAME_SIZE && id[1] < GAME_SIZE + 0x1000000u) return b;
+    return 0;
+}
+/* There this runs while the mod is being loaded, before the game's first instruction and before Tequila makes its own changes, so nobody else is
+   writing to the code. What has to go on during play gets a thread of its own. */
+static void run(u32(WINAPI *f)(void *), void *arg) { HANDLE t = CreateThread(0, 0, f, arg, 0, 0); if (t) CloseHandle(t); }
+
 static u64 find_game(void) {
+    u64 mine = own_game(); if (mine) return mine;
     u64 own = (u64)GetModuleHandleW(0), me = (u64)g_self, a = 0x10000;
     MBI m;
     while (a < 0x7FFFFFFF0000ull && VirtualQuery((void *)a, &m, sizeof m)) {
@@ -452,10 +465,11 @@ static void monitor(void) {
         rwatch_tick(t0);
     }
 }
+static u32 WINAPI later(void *arg) { (void)arg; monitor(); return 0; }
 static u32 WINAPI worker(void *arg) {
-    (void)arg;
+    int now = arg != 0;
     paths();
-    logs("VI Weapons Anywhere " VERSION " for VODKA (GTA VI Xbox Series 1.0.2.1)\r\n");
+    logs("VI Weapons Anywhere " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1)\r\n");
     options();
     int any = 0;
     for (int i = 1; i < 14; i++) any |= fix_on[i];
@@ -470,13 +484,15 @@ static u32 WINAPI worker(void *arg) {
             if (r == 2) { logs("game at "); logx(base); logs(": already patched\r\n"); break; }
             if (r == 0) {
                 if (ka_standalone(KA_WEAPONS)) return 0;
-                logs("game at "); logx(base); logs("\r\n");
+                logs("game at "); logx(base); if (now) logs(" (Tequila native: the program is the game)"); logs("\r\n");
                 base_g = base;
                 int n = patch(base);
                 logs("patched ("); logd((u64)n); logs(" changes)\r\n");
+                if (now) { run(later, 0); return 0; }
                 monitor();
                 break;
             }
+            if (now) { run(worker, 0); return 0; }   /* the code is not the original yet: wait for it as elsewhere */
             if (GetTickCount64() - seen > 20000 && left < 4) {   /* one changed place turns off its own fix, not the whole part */
                 int f = PATCHES[bad].fix; left++;
                 logs("  off  fix "); logd((u64)f); logs(": the code at +"); logx(PATCHES[bad].rva); logs(" is not the original; the other fixes go on\r\n");
@@ -500,6 +516,5 @@ static u32 WINAPI worker(void *arg) {
 
 void ka_start_weapons(HANDLE inst) {
     g_self = inst;
-    HANDLE t = CreateThread(0, 0, worker, 0, 0, 0);
-    if (t) CloseHandle(t);
+    if (own_game()) worker((void *)1); else run(worker, 0);
 }
