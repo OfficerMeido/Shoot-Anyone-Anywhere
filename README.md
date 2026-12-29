@@ -1,6 +1,6 @@
 # killanyone 1.4 for vodka-continued and Tequila
 
-One native mod (`.asi`) for **VODKA** and **Tequila** (classic and native mode), for the Xbox Series build of GTA VI (`game_scarlett_master.exe`, version **1.0.2.1**). It combines three mods:
+One native mod (`.asi`) for **VODKA** and **Tequila** (classic and native mode), for the Xbox Series build of GTA VI. It combines three mods:
 
 - **VI Weapons Anywhere 2.3:** draw, aim, fire and fight anywhere, kill any NPC, use guns in missions that lock them, and have shootouts with police inside buildings.
 - **VI Cover 1.0:** take cover against walls indoors.
