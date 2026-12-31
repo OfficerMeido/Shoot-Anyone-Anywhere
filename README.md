@@ -1,14 +1,38 @@
-# killanyone 1.4 for vodka-continued and Tequila
+# killanyone for vodka-continued and Tequila
 
-One native mod (`.asi`) for **VODKA** and **Tequila** (classic and native mode), for the Xbox Series build of GTA VI. It combines three mods:
+One native mod (`.asi`) for **Vodka Continued** and **Tequila** (classic and native mode), for the Xbox Series build of GTA VI (`game_scarlett_master.exe`, version **1.0.2.1**). It combines three mods:
 
 - **VI Weapons Anywhere 2.3:** draw, aim, fire and fight anywhere, kill any NPC, use guns in missions that lock them, and have shootouts with police inside buildings.
 - **VI Cover 1.0:** take cover against walls indoors.
 - **VI No Movement Restriction 1.0:** run and sprint indoors, with no forced slow walk.
 
+It also lets Lucia and Jason taunt and fight each other, makes people in clubs react to you, lets you break open or pick locked doors, and makes police keep their guns out when they follow you inside.
+
+## Lucia and Jason: taunt and fight
+
+- **Hit your partner:** stand close and punch, like with anyone else. Your partner takes the hit.
+- **Taunt your partner:** hold L2 (LT) and press the melee button. Your partner answers.
+- **Provoke your partner:** after a taunt the button says **Provoke**. Press it within a minute and your partner starts to fight you. The fight mode lasts about a minute.
+
+Your partner's hits hurt you. It works with either of them as the player character. To turn this off, set `hit_friends = 0` in `killanyone.ini`.
+
+## People in clubs
+
+People who sit, dance or watch in a club used to ignore you. Now you can punch, rob, taunt and provoke them like people on the street. They react to gunfire, and they stay down when you shoot them. This includes dancers and others that a script keeps in an animation. Someone who is stuck in their animation can take a few seconds to react.
+
+This is part of `hit_friends` too, and it needs `indoor_rules = 1`.
+
+## Doors
+
+- **Locked doors stay locked, but you can get through them.** Go up to one and use **Break Open**, or **Use Snap Gun** if you have a snap gun. Some doors offer only one of the two.
+- A door that can't be broken or picked is simply unlocked.
+- Doors that are normally open don't lock because you are wanted or fired a gun.
+
+To change this, set `open_locked_doors` in `killanyone.ini`: `3` is the default, `2` keeps every door open, `1` opens locked doors only while you are wanted or in the minute after you aim or fire, and `0` leaves locked doors as the game makes them.
+
 ## Install
 
-1. Open the launcher (VODKA or Tequila), go to **Mods** and select **Open folder**. On Tequila this is the `mods` folder next to the main `tequila.exe`, not the `native` folder.
+1. Open the launcher (Vodka Continued or Tequila), go to **Mods** and select **Open folder**. On Tequila this is the `mods` folder next to the main `tequila.exe`, not the `native` folder.
 2. **Delete the separate mods if you have them:** `VI-WeaponsAnywhere`, `VI-Cover` and `VI-NoMovementRestriction` (the `.asi` and `.ini` of each).
 3. Copy `killanyone.asi` into that `mods` folder. That is the only file you need.
 4. Start the game.
@@ -43,7 +67,7 @@ Close the game before you change the file.
 | `fix7` | Shot-blocked check |
 | `fix8` | Per-frame "player firing disabled" bit, so the trigger works inside |
 | `fix9` | Story-protected NPCs can be killed (their health floor is skipped) |
-| `fix10` | NPCs in no-weapon areas take damage |
+| `fix10` | NPCs in no-weapon areas take damage, and punches reach people in every part of a club |
 | `fix11` | Mission weapon wheel is not greyed out |
 | `fix12` | Inside buildings: the building's "no weapons" area rules don't apply to the player character |
 | `fix15` | In a mission, the wheel may pick a gun the player character has |
@@ -54,12 +78,15 @@ Close the game before you change the file.
 | `fix20` | Mission weapon zone ped setting. Keep it at `2`: the other parts crash the game |
 | `indoor_rules` | Inside buildings with "no weapons" rules, people and police react and fight as they do on the street. Melee and robbing work there too |
 | `npc_rules` | Part of `indoor_rules`: also clears the rules the other characters in the building carry (`npc_rules_clear` lists them) |
-| `cops_fire_inside` | Police and other gunmen inside keep their guns out and shoot instead of switching to melee |
+| `cops_fire_inside` | Police and other gunmen keep their guns out when they go inside and shoot instead of switching to melee |
 | `fix24` | Mission NPCs take at least the gun's full damage from the player character's bullets |
 | `mission_only` | `1`: fix 24 only acts on mission NPCs. `0`: on everyone |
 | `kill_protected` | Bullets also hurt mission NPCs the game protects from the player character. `0` turns only this off. `2` also lifts two stricter protections and is untested |
 | `npc_health` | What fix 24 counts as normal health (`150`). Higher means tough NPCs take more bullets |
 | `headshot_kill` | A head shot always kills a mission NPC (part of fix 24) |
+| `hit_friends` | The player character and the partner can hit, taunt and provoke each other. People in clubs can be hit, taunted and provoked too, react to gunfire and stay down when shot |
+| `doors_stay_open` | Doors that are normally open don't lock because you are wanted or fired a gun |
+| `open_locked_doors` | Doors that are normally locked. `3`: they can be broken open or picked with the snap gun. `2`: every door is always open. `1`: they open while you are wanted or in the minute after you aim or fire. `0`: as the game makes them. Needs `doors_stay_open` |
 | `fix23` | Old melee experiment, not needed. Leave it at `0` |
 
 `area_rules_clear` lists the area rules (0-95) fix 12 clears for the player character while she is in a building that has "no weapons" rules. `hit_log` and `task_log` write more details to the log for bug reports.
@@ -95,7 +122,10 @@ Close the game before you change the file.
 - In **some missions** the player character can draw a gun but not aim or shoot. In a few missions she can't draw at all.
 - **A few walls refuse cover**, for example a wall next to a door. She walks to one end of the wall and stands there instead.
 - The indoor cover fixes apply to every character, so NPCs can use indoor cover too.
-- Starting a gunfight **outside** a club locks its doors. That is the game's own behaviour.
+- The door settings apply to every door the game loads. If a mission needs a door to stay shut and something goes wrong there, set `open_locked_doors = 0`.
+- In clubs, someone in the middle of an animation can take a few seconds to react.
+- Your partner has only a few lines for answering a taunt, so they repeat.
+- Don't provoke your partner during a mission. If one of you dies, the mission can fail.
 - Keep `fix20 = 2`. Its other parts crash the game.
 
 ## Log
@@ -108,7 +138,7 @@ Some scanners may flag the mod. It changes the game's code in memory while the g
 
 ## How it works
 
-On VODKA and Tequila classic, the mod waits for the game to appear in memory. In Tequila native, the program itself is the game, so the mod makes its changes while it is being loaded. Either way it first checks that the game is build 1.0.2.1. It only changes code that is still the original, so another game build is left alone.
+On Vodka Continued and Tequila classic, the mod waits for the game to appear in memory. In Tequila native, the program itself is the game, so the mod makes its changes while it is being loaded. Either way it first checks that the game is build 1.0.2.1. It only changes code that is still the original, so another game build is left alone.
 
 ## Build from source
 
@@ -118,5 +148,6 @@ Needs `clang`, `lld-link`, `llvm-dlltool`, `nasm` and `python3` (no Windows SDK 
 
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the original PS5 "Weapons anywhere" and "Dismemberment" patches that the weapons part and the optional Dismemberment mod are ported from
 - **[Sprint Indoors & Hotel Fast Travel](https://gitlab.com/Derksniff/gta6-sprint-indoors-hotel-fast-travel)** by Derksniff: the idea of using the game's ped config flags to sprint indoors and run in shops, used in the movement part
-- **[vodka-continued](https://codefloe.com/ClemEsBot1/vodka-continued)** and its contributors: the Xbox Series compatibility layer that loads the mod
+- **[Vodka Continued](https://codefloe.com/ClemEsBot1/vodka-continued)** by ClemEsBot1 and its contributors: the maintained version of VODKA that loads the mod
+- **VODKA** by skuza and its contributors: the original Xbox Series compatibility layer, now shut down
 - **[Tequila](https://github.com/recompdev/tequila)** and its contributors: the NVIDIA RTX layer with a native mode. Its source showed how native mode loads mods
