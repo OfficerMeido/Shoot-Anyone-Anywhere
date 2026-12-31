@@ -1,7 +1,7 @@
 ; Fix 3: 'may A attack B' 0xD1C240 (rcx = A, rdx = B) answers yes when A is the player.
 ; 2.3-test7: when someone else asks about attacking the player, the game's own answer is kept and counted
 ; (calls and 'no' answers, inside / outside) for the log.
-; Data: calls_in, calls_out, no_in, no_out, inside. Slots: ped, back = 0xD1C246.
+; Data: foc, partner, calls_in, calls_out, no_in, no_out, inside. Slots: ped, back = 0xD1C246.
 bits 64
     mov rax, [rel ped]
     cmp rcx, [rax]
@@ -11,6 +11,16 @@ bits 64
 other:
     cmp rdx, [rax]
     jne orig
+    mov r10, [rel foc]              ; : the partner fights the player character (foc[7]): yes
+    test r10, r10
+    jz .ask
+    cmp dword [r10 + 28], 0
+    je .ask
+    cmp rcx, [rel partner]
+    jne .ask
+    mov eax, 1
+    ret
+.ask:
     sub rsp, 0x28
     call orig
     add rsp, 0x28
@@ -34,6 +44,8 @@ orig:
     push r13
     jmp [rel back]
 align 8
+foc:    dq 0
+partner: dq 1
 cin:    dq 0
 cout:   dq 0
 nin:    dq 0

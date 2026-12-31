@@ -6,6 +6,7 @@ bits 64
     mov r11, [rel ped]
     cmp rax, [r11]
     jne other
+    lock inc qword [rel mine]
     xor eax, eax
     ret
 other:
@@ -33,6 +34,7 @@ orig:
     sub rsp, 0x30
     jmp [rel back]
 align 8
+mine:   dq 0             ; the player's own questions (aiming, firing)
 cin:    dq 0
 cout:   dq 0
 bin:    dq 0
