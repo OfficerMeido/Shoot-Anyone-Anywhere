@@ -2,7 +2,7 @@
 ; People a script has put in a club play one with the mark 'nothing stops this', not even death: shot dead they keep dancing.
 ; Inside a building the answer is yes for somebody the player character has hit (hit = ht_ped in hits.h, 24 bytes each, the first is who) who is
 ; down or dead (injury 3 and up), and for the order to fight the mod gives somebody who was provoked (event 0x2D, foc[11] who, foc[9] when).
-; Also for somebody a script put there (origin 6 and 7) when it is about gunfire (events 0xA5, 0x103, 0x104, 0x146) and the player character has
+; Also for somebody a script put there (origin 6 and 7) when it is about gunfire (events 0xA5, 0x103, 0x104, 0x146) or a threat (0xA, 0xE5, 0xE9) and the player character has
 ; aimed or fired in the last 10 s (foc[12]).
 ; Data: fled (256 * who, when), hit, inside, count, foc. Slots: ped, hurt = 0x7C331D8, now, back = 0x4A38166.
 bits 64
@@ -73,6 +73,12 @@ bits 64
     sub edx, [rcx + 48]
     cmp edx, 10000
     jg .out
+    cmp eax, 0xA                    ; threatened: a gun pointed at him, a robbery. Refused, it stays first and he never gets to hear the shots
+    je .yes
+    cmp eax, 0xE5                   ; the same seen close by
+    je .yes
+    cmp eax, 0xE9
+    je .yes
     cmp eax, 0xA5
     je .yes
     cmp eax, 0x103
@@ -106,6 +112,12 @@ bits 64
     jbe .left
     jmp .aimed
 .event:
+    cmp eax, 0xA
+    je .aimed
+    cmp eax, 0xE5
+    je .aimed
+    cmp eax, 0xE9
+    je .aimed
     cmp eax, 0xA3
     je .aimed
     cmp eax, 0xA5
