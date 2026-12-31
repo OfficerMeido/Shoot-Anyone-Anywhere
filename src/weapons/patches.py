@@ -126,8 +126,12 @@ FIX = [
    # 'Break Open' (the door action as a button: bit 10) also where a script hides it
    ('h', 0xE7CD20, H('8b4e3831c0f6c101'), 'opencan', [0xE7CD28]),
    ('h', 0xE7D12F, H('418b46380fbae018'), 'openpress', [0xE7D137]),
-   # how strong the 'Break Open' kick is (0x574E320): zero at a door that a script hides from the player (second marks, bit 0). Not any more.
-   ('b', 0x574E333, H('7508'), H('9090')),
+   ('h', 0x574E32F, H('f642380175088a4909'), 'kickforce', [0x574E338, 0x574E33D]),
+   ('h', 0x36C1AF3, H('418b8088000000'), 'breakstamp', [PED, 0x64A4F80, 0xABBEF40, 0x36C1AFA]),
+   ('h', 0x12C7315, H('e8d6000000'), 'runask', [PED, 0xABBEF40, 0x12C73F0, 0x12C731A]),
+   ('h', 0x12C733E, H('e8ad000000'), 'runask', [PED, 0xABBEF40, 0x12C73F0, 0x12C7343]),
+   ('h', 0x30ABD4B, H('f6860005000040'), 'runhit', [PED, 0xABBEF40, 0x30ABE06, 0x30ABD52]),
+   ('h', 0x69AF92, H('c5f82ef0410f97c6'), 'runforce', [PED, 0xABBEF40, 0x69AF9A]),
    ('h', 0x1207A4A, H('80b93401000000'), 'roombehind', [0x4FBBE70, 0x1207A51]),
    ('h', 0xE7D085, H('e936d52600'), 'anylock', [0x10EA5C0]),
    ('h', 0x1D60F66, H('e8e56ed80184c0'), 'kickdoor', [0x3AE7E50, 0x1D60F6D])]),

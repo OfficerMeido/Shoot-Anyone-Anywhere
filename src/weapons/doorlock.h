@@ -1,9 +1,9 @@
 /* Doors that lock when there is trouble outside. A door has 13 reasons (which flags, which values; at +0x40, the last one that has a say wins)
    and 0x5504C00(door) works out its flags at +0x34 from them: bit 0 locked, bit 19 'open anyway' unless bit 21. While the player is wanted, or
-   has aimed or fired in the last minute, a door that is normally open stays open: 'locked' is taken out of the result. Normally open = the
-   map itself says so (reason 0), or it has been open for 5 seconds; a door being set up is open for a moment first, and may lock.
+   has aimed or fired in the last minute, a door that is normally open stays open: 'locked' is taken out of the result. Normally open = it
+   has been open for 5 seconds, or the map says so (reason 0) and the lock is one for trouble (reason 5).
    With open_locked_doors = 1 normally locked doors do not lock then either; 2 = every door is open, always;
-   3 = locked doors stay locked, but can be broken open or picked with the snap gun (a door that can take neither opens). The reasons are left as
+   3 = locked doors stay locked, but can be broken open or picked with the snap gun (a door that can take neither stays as the game has it). The reasons are left as
    they are, so the game's own answer is back the next time it works the door out after that. Doors that were locked before the trouble
    open when the game works them out again during it (it does that for the doors around the player). */
 typedef struct { u32 ready, before, after, wanted, aim, kept, script, nr, rva[6], why[26]; u64 door, name; } DLEV;
@@ -16,15 +16,18 @@ static u32 dl_wanted(void) {
 }
 typedef struct { u64 door, name, open; u32 ways, z; } DLKNOWN;
 static DLKNOWN dl_known[2048];
+/* The game locks for trouble with reason 5; the others (2: a script keeps the door shut) are doors that are normally locked, whatever the map says. */
+static int dl_top(u64 door) { const volatile u32 *r = (const volatile u32 *)(door + 0x40); for (int i = 12; i >= 0; i--) if (r[2 * i] & 1) return i; return -1; }
 static int dl_normally_open(u64 door, u64 now) {
     DLKNOWN *k = &dl_known[(door / 0x130) & 2047]; const u32 *r0 = (const u32 *)(door + 0x40);
-    if ((r0[0] & 1) && !(r0[1] & 1)) return 1;
+    if (dl_top(door) == 5 && (r0[0] & 1) && !(r0[1] & 1)) return 1;
     return k->door == door && k->name == *(u64 *)(door + 0x10) && k->open && now - k->open >= 5000;
 }
 static void dl_learn(u64 door, u64 now, int locked) {
     DLKNOWN *k = &dl_known[(door / 0x130) & 2047]; u64 name = *(u64 *)(door + 0x10);
     if (k->door != door || k->name != name) { k->door = door; k->name = name; k->open = 0; k->ways = 0; }
-    if (locked) k->open = 0; else if (!k->open) k->open = now;
+    if (locked || !(*(volatile u32 *)(door + 0x40) & 1) || dl_top(door) == 10) k->open = 0;   /* open does not count: the door is going away (no map reason), or it was broken or picked (reason 10) */
+    else if (!k->open) k->open = now;
 }
 /* What can be done with a locked door: 1 = known, 2 = it can be broken open, 4 = it can be picked. These are the
    game's own rules (0xE7D1B0, 0xE7CFC0, 0xE7BFE0). Known only while the door is there; remembered per door. */
@@ -54,7 +57,7 @@ static __attribute__((ms_abi, noinline)) void dl_look(u64 door, u32 before, u64 
             else {
                 u32 w = dl_ways(door);
                 if (w == 1 && (after & 0x1000) && *(u16 *)(door + 0x20) != 1) { *f = after & ~0x200000u; }   /* a sliding door of the game's own that can be forced */
-                else if (w == 1) { *f = after & ~0x200001u; }   /* it can not be broken or picked: open */
+                else if (w == 1) { }   /* it can not be broken or picked: it stays as the game has it */
                 else { *f = (after & ~0x200000u) | 0xFC0u | (!w || (w & 4) ? 0x1000u : 0); }
                 dl_learn(door, now, 1); dl_known[(door / 0x130) & 2047].ways = w; return;
             }

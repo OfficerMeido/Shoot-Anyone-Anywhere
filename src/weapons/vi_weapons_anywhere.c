@@ -85,7 +85,7 @@ static int peek(u64 addr, void *out, SIZE_T n) {
 static int same(const u8 *a, const u8 *b, u32 n) { while (n--) if (*a++ != *b++) return 0; return 1; }
 
 static int fix_on[28];
-static u8 *g_dl; static u32 g_dl_len; static volatile u64 *g_pp[32]; static int g_npp, g_nway; static volatile u64 *g_pickin, *g_leavein, *g_animin, *g_deadin, *g_dyin, *g_posein, *g_deafin, *g_way[8]; static volatile u32 g_focus[16], g_fled[512];
+static u8 *g_dl; static u32 g_dl_len; static volatile u64 *g_pp[32]; static int g_npp, g_nway; static volatile u64 *g_pickin, *g_leavein, *g_animin, *g_deadin, *g_dyin, *g_posein, *g_deafin, *g_way[16]; static volatile u32 g_focus[16], g_fled[512];
 static volatile u8 *g_mel[2]; static int g_nmel;
 static volatile u8 *g_rwatch[2]; static int g_nrw;
 static volatile u8 *g_tl[16]; static u64 tl_base; static int g_ntl;
@@ -313,7 +313,9 @@ static int patch(u64 base) {
     }
     for (u32 i = 0; i < NP; i++) if (PATCHES[i].fix == 27 && PATCHES[i].kind == 'h' && fix_on[27] && cave) {
         if (PATCHES[i].rva == 0x5504C00) { g_dl = cave + PATCHES[i].cave_off; g_dl_len = PATCHES[i].cave_len; continue; }
-        if (g_nway < 8) g_way[g_nway++] = (volatile u64 *)(cave + PATCHES[i].cave_off + PATCHES[i].cave_len - 8 * (PATCHES[i].nslots + 1));   /* 'always', set in doorlock.h */
+        if (PATCHES[i].rva == 0x36C1AF3 || PATCHES[i].rva == 0x12C7315 || PATCHES[i].rva == 0x12C733E || PATCHES[i].rva == 0x30ABD4B || PATCHES[i].rva == 0x69AF92)   /* 'Break Open' was pressed: when, at which door */
+            *(volatile u64 *)(cave + PATCHES[i].cave_off + PATCHES[i].cave_len - 8 * (PATCHES[i].nslots + 2)) = (u64)g_focus;
+        if (g_nway < 16) g_way[g_nway++] = (volatile u64 *)(cave + PATCHES[i].cave_off + PATCHES[i].cave_len - 8 * (PATCHES[i].nslots + 1));   /* 'always', set in doorlock.h */
     }
     for (u32 i = 0; i < NP; i++) if (fix_on[25] && fix_on[PATCHES[i].fix] && cave) {   /* fix 25: where the hooks keep the partner, and before that the shared times (partner.h) */
         static const u32 both[] = {0x4FE0120, 0x5E4A60, 0xEA1AF5, 0x37B5747, 0x36AFB10, 0x37B9196, 0x2CBEF6D, 0x20E5047, 0x20EAF56, 0x20EC677, 0x20DEDF4, 0x871795, 0x87F9E7, 0xC44620, 0x625430, 0x2D604FF, 0x2D60737, 0x36D9E5A, 0x36C1AE0, 0x1743130, 0x53242E0};

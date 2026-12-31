@@ -2,7 +2,7 @@
    0 the player character has the partner as target, 1 the last blow or taunt between the two, 2 the partner stands close, 3 the last taunt,
    4 (thread) a line for a taunt at the partner is being chosen, 5 the last taunt at the partner, 6 who was taunted last, 7 the partner began to fight,
    8 9 10 somebody busy in a club was provoked: who, when, how often, 11 who may get up to fight,
-   12 the player character aimed or fired. */
+   12 the player character aimed or fired, 13 14 'Break Open' was pressed: when, at which door. */
 static u64 partner_ped(void) {
     u64 m, t, r, x; u32 h;
     if (!peek(base_g + 0xA94B7A8u, &m, 8) || !m || !peek(m + 0x138, &h, 4) || !h || !peek(base_g + 0xA9EC8E8u, &t, 8) || !t) return 0;
