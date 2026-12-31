@@ -13,7 +13,7 @@ typedef struct { volatile u32 ready; u32 id, hits, limit, hurt, clock, origin, t
 #define HT_EV 256
 static u64 ht_base; static float ht_normal = 150.0f; static int ht_log, ht_head = 1, ht_mission = 1, ht_prot;   /* ht_prot 1: check 3 only (2.3-test27: refused 24 of 24 bullets on a mission character), 2: all three */
 static struct { volatile u64 key; volatile float dmg; u32 pad; } __attribute__((aligned(16))) ht_tab[64];
-static HTPED ht_ped[256]; static HTEV ht_ev[HT_EV]; static volatile u32 ht_n;
+static volatile u64 ht_partner; static HTPED ht_ped[256]; static HTEV ht_ev[HT_EV]; static volatile u32 ht_n;
 static u64 ht_health(u64 ped) {   /* the data of the health component, or 0 */
     u64 c = ((__attribute__((ms_abi)) u64 (*)(u32))(ht_base + 0x4DB7B80u))(*(u32 *)(ped + 0x9C));
     return c ? *(u64 *)(c + 0x20) : 0;
@@ -24,7 +24,7 @@ static __attribute__((ms_abi)) u64 ht_pre(u64 hit, u64 victim, u64 attacker, u64
     u64 player = *(volatile u64 *)(ht_base + PED_RVA);
     if (!player || attacker != player || !victim || victim == player || *(u8 *)(victim + 0x30) != 3) return 0;
     float raw = *(float *)(hit + 0x70);
-    if (raw == 0.0f && !ht_prot) return 0;
+    if (raw == 0.0f && !ht_prot && !ht_log) return 0;
     if (!(raw >= 0.0f) || !(raw < 100000.0f)) return 0;
     u32 id = *(u32 *)(victim + 0x9C), clock = *(volatile u32 *)(ht_base + 0xABBEF40u), hurt = ht_hurt(id);
     u64 h = ht_health(victim), hb = h ? *(u64 *)(h + 0x68) : 0;
@@ -39,7 +39,8 @@ static __attribute__((ms_abi)) u64 ht_pre(u64 hit, u64 victim, u64 attacker, u64
     if (!(base > 0.0f) || !(base < 2000.0f)) base = 0.0f;
     u32 limit = *(u32 *)(h + 0xB4), origin = *(u32 *)(victim + 0xE8) >> 18 & 15; u64 r = 0;
     u32 touch = !ht_mission || origin == 6 || origin == 7 || (limit > 0 && limit < 6);
-    if (raw == 0.0f && !(touch && kind == 4 && base > 0.0f)) return 0;
+    if (raw == 0.0f && !(touch && kind == 4 && base > 0.0f) && !ht_log) return 0;
+    if (raw == 0.0f && kind != 4) touch = 0;   /* only written down */
     HTPED *p = &ht_ped[id & 255];
     if (p->id != id || clock - p->clock > 120000) { p->id = 0; p->sum = 0.0f; p->hits = 0; p->down = 0; p->seen = hurt; p->id = id; }
     if (hurt >= 3) p->down = 1;
@@ -72,6 +73,7 @@ static __attribute__((ms_abi)) u32 ht_gate(u64 hit, u64 back, u32 ans) {
     if (hurt >= 6) return ans;
     u32 kind = ((__attribute__((ms_abi)) u32 (*)(u32, u32, u32, u64))(ht_base + 0x52F70D0u))(*(u32 *)(hit + 0x78), *(u32 *)(hit + 0x7C), 0, *(u64 *)(hit + 0x10));
     if ((ht_prot >= 2 || (ht_prot == 1 && which == 3)) && kind == 4 && (!ht_mission || origin == 6 || origin == 7)) { lift = 1; ans = which == 2 ? 0 : 1; }
+    if (which == 3 && kind != 4 && ht_partner > 1 && victim == ht_partner) { lift = 1; ans = 1; }   /* 1.5: the player character's blows count on the partner too */
     if (ht_log && ht_n < 100000) {
         u32 k = __atomic_fetch_add(&ht_n, 1, __ATOMIC_SEQ_CST); HTEV *e = &ht_ev[k & (HT_EV - 1)];
         e->ready = 0; e->id = id; e->origin = origin; e->hurt = hurt; e->gate = which; e->touched = lift; e->kind = kind; e->weapon = *(u32 *)(hit + 0x7C);
@@ -84,10 +86,11 @@ static __attribute__((ms_abi)) void ht_calc(u64 hit, u64 victim, u64 attacker, u
     u64 player = *(volatile u64 *)(ht_base + PED_RVA);
     if (ht_prot < 1 || !result || !player || attacker != player || !victim || victim == player || *(u8 *)(victim + 0x30) != 3) return;
     u32 id = *(u32 *)(victim + 0x9C), origin = *(u32 *)(victim + 0xE8) >> 18 & 15, hurt = ht_hurt(id);
-    if (hurt >= 6 || (ht_mission && origin != 6 && origin != 7)) return;
+    int mate = ht_partner > 1 && victim == ht_partner;
+    if (hurt >= 6 || (ht_mission && origin != 6 && origin != 7 && !mate)) return;
     u32 marks = (*(u8 *)(result + 0xA) >> 4 & 1) | (*(u32 *)(hit + 0x18) >> 30 & 1) << 1;
     if (!marks) return;
-    if (((__attribute__((ms_abi)) u32 (*)(u32, u32, u32, u64))(ht_base + 0x52F70D0u))(*(u32 *)(hit + 0x78), *(u32 *)(hit + 0x7C), 0, *(u64 *)(hit + 0x10)) != 4) return;
+    if (((__attribute__((ms_abi)) u32 (*)(u32, u32, u32, u64))(ht_base + 0x52F70D0u))(*(u32 *)(hit + 0x78), *(u32 *)(hit + 0x7C), 0, *(u64 *)(hit + 0x10)) != 4 && !mate) return;
     *(u8 *)(result + 0xA) &= (u8)~0x10u; *(u32 *)(hit + 0x18) &= ~0x40000000u;
     if (ht_log && ht_n < 100000) {
         u32 k = __atomic_fetch_add(&ht_n, 1, __ATOMIC_SEQ_CST); HTEV *e = &ht_ev[k & (HT_EV - 1)];

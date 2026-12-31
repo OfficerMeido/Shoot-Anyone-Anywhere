@@ -14,14 +14,14 @@ static void tl_pair(const char *n, const u32 *v) { tl_s(n); tl_d(v[1]); tl_s("/"
 /* test20: asked by the hooks commit (1), nostow (2), nostate (3), nomelee (4) on the game's own threads. No calls, small stack. */
 #define TL_TEXT_END 0x5F40966u
 typedef struct { u32 ready, kind, id, val, n, dist, from, to, how, hurt, refused, rva[14]; } TLEV;
-static volatile u32 tl_gunmen[TL_PEDS];
+static volatile u32 tl_gunmen[TL_PEDS], tl_fighters[TL_PEDS];   /* has been seen with a gun ready; is in a fight */
+static u32 tl_rules[3], tl_want;                                /* the 'no weapons' area rules; cops_fire_inside is on */
 static TLEV *tl_ev; static volatile u32 tl_nev;
 /* the game's injury level of a character: 0 = fine, 6 = dead */
 static u32 tl_hurt(u32 id) { const u8 *t = *(const u8 **)(tl_base + 0x7C331D8u); return !t || (id & 0x1FFFF) == 0x1FFFF ? 6 : t[id & 0x1FFFF]; }
 /* does hand slot 0 or 1 hold something that takes ammunition? obj = the character's equipment */
-static u32 tl_gun_in(u64 obj, u32 slot) {
-    if (slot > 1) return 0;
-    u64 item = *(u64 *)(obj + 0x88 + slot * 0x28 + 8), pool = *(u64 *)(tl_base + 0xABBE2E8u);
+static u32 tl_item_gun(u64 item) {
+    u64 pool = *(u64 *)(tl_base + 0xABBE2E8u);
     if (!item || !pool) return 0;
     u32 h = *(u32 *)(item + 0x18), k = h & 0x1FFFF;
     if (h == 0x1FFFF || k == 0x1FFFF) return 0;
@@ -31,6 +31,68 @@ static u32 tl_gun_in(u64 obj, u32 slot) {
     u64 w = ((__attribute__((ms_abi)) u64 (*)(u32))(tl_base + 0x4EAA5A0u))(*(u32 *)(ent + 0x9C));
     return w && (*(u8 *)(w + 0x11CB) & 2) && *(unsigned short *)(w + 0x330);
 }
+static u32 tl_gun_in(u64 obj, u32 slot) { return slot > 1 ? 0 : tl_item_gun(*(u64 *)(obj + 0x88 + slot * 0x28 + 8)); }
+/* does he stand in a 'no weapons' building himself? (his own area rules, while nobody clears them) */
+static int tl_in_area(u32 id) {
+    u64 rec = ((__attribute__((ms_abi)) u64 (*)(u32))(tl_base + 0x4DA6540u))(id), comp = rec ? *(u64 *)(rec + 0x1080) : 0;
+    if (!comp) return 0;
+    const u32 *r = (const u32 *)(comp + 0x18);
+    return ((r[0] & tl_rules[0]) | (r[1] & tl_rules[1]) | (r[2] & tl_rules[2])) != 0;
+}
+/* A fighter with a gun of his own but nothing in his hands (he put it away after losing sight of the player): the game only draws after its
+   'choose a weapon' mark is set, and nothing sets it once he is back in the shooting state. Set here every 1.5 s until he has it out. */
+typedef struct { volatile u32 id, since, last, tries, asked, yes, forced, noted; } TLEMPTY;
+static TLEMPTY tl_empty[256];
+static volatile u32 tl_wanted;
+static u32 tl_armed(u32 id) {
+    u64 obj = ((__attribute__((ms_abi)) u64 (*)(u32))(tl_base + 0x50E1520u))(id);
+    if (!obj) return 1;
+    for (u32 s = 0; s < 2; s++) { if (tl_gun_in(obj, s)) return 1; }
+    return 0;
+}
+static u32 tl_note(u32 kind, u32 id, u32 val, u32 dist, u32 a, u32 b, u32 c) {
+    if (!tl_ev || tl_nev >= 1024) return 0;
+    u32 w = __atomic_fetch_add(&tl_nev, 1, __ATOMIC_SEQ_CST); if (w >= 1024) return 0;
+    TLEV *e = &tl_ev[w]; e->kind = kind; e->id = id; e->val = val; e->dist = dist; e->from = a; e->to = b; e->how = c; e->hurt = tl_hurt(id); e->refused = 0; e->n = 0;
+    __atomic_store_n(&e->ready, 1, __ATOMIC_SEQ_CST); return 1;
+}
+/* 1 = his hands have been empty for more than 5 s: leave him to the game */
+static u32 tl_gaveup(u32 id, u32 clock) { TLEMPTY *m = &tl_empty[id & 255]; return m->id == id && m->since && clock - m->since > 5000; }
+static __attribute__((noinline)) void tl_redraw(u64 task, u32 id, u32 d2) {
+    TLEMPTY *m = &tl_empty[id & 255]; u32 clock = *(volatile u32 *)(tl_base + 0xABBEF40u) | 1;
+    if (m->id != id) { m->since = 0; m->tries = 0; m->last = 0; m->id = id; }
+    if (tl_armed(id)) { if (m->since) { tl_note(7, id, clock - m->since, d2, m->tries, 0, 0); m->since = 0; m->tries = 0; } return; }
+    if (tl_hurt(id) > 2) return;
+    if (!m->since) { m->last = 0; m->tries = 0; m->asked = m->yes = m->forced = m->noted = 0; m->since = clock; }
+    if (m->last && clock - m->last < (m->tries < 10 ? 1500u : 5000u)) return;
+    m->last = clock; m->tries++;
+    volatile u64 *f = (volatile u64 *)(task + 0x9F8);
+    if (m->tries <= 6 || !(m->tries % 10)) {
+        u32 may = ((__attribute__((ms_abi)) u32 (*)(u64))(tl_base + 0xA398D0u))(task) & 255;
+        u32 rem = ((__attribute__((ms_abi)) u32 (*)(u32, u32))(tl_base + 0x5430E70u))(id, 0x1A) & 255;
+        tl_note(6, id, (*(u32 *)(task + 0xD0) >> 18) & 127, d2, (u32)*f, m->asked << 16 | (m->yes & 255) << 8 | (m->forced & 255), may | rem << 8 | (u32)*(u8 *)(task + 0xA43) << 16);
+    }
+    *f |= 1ull << 27;
+}
+/* 'may this character equip this weapon' 0xA48530 for everyone but the player. A fighter with empty hands may take a gun he owns. */
+static __attribute__((ms_abi)) u32 tl_equip(u64 ped, u64 wi, u64 opt, u64 orig) {
+    u32 r = ((__attribute__((ms_abi)) u32 (*)(u64, u64, u64))orig)(ped, wi, opt);
+    if (!ped || !wi) return r;
+    u32 id = *(u32 *)(ped + 0x9C); TLEMPTY *m = &tl_empty[id & 255];
+    if (!m->since || m->id != id || !tl_want) return r;
+    m->asked++;
+    if (r & 255) { m->yes++; return r; }
+    u64 inv = ((__attribute__((ms_abi)) u64 (*)(u32))(tl_base + 0x50E1520u))(id);
+    if (!inv || tl_hurt(id) > 2) return r;
+    u64 *slot = ((__attribute__((ms_abi)) u64 *(*)(u64, u64, u64, u32))(tl_base + 0xA1BB10u))(inv + 0x58, *(u64 *)(wi + 0x20), *(u64 *)(wi + 0x28), 1);
+    if (!slot || !*slot || !tl_item_gun(*slot)) return r;
+    m->forced++;
+    u32 clock = *(volatile u32 *)(tl_base + 0xABBEF40u) | 1;
+    if (!m->noted || clock - m->noted > 1400) { m->noted = clock;
+        u32 last = ((__attribute__((ms_abi)) u32 (*)(u64, u64, u64))(tl_base + 0x1466850u))(ped, *(u64 *)(wi + 0x78), opt) & 255;
+        tl_note(8, id, last, 0, *(u32 *)opt, *(u32 *)(opt + 4), *(u32 *)(opt + 8)); }
+    return 1;
+}
 static __attribute__((ms_abi)) u32 tl_hook(u32 kind, u64 a, u64 b, u64 *sp) {
     u64 ped = 0, player = tl_base ? *(volatile u64 *)(tl_base + PED_RVA) : 0;
     if (!a || !player) return 0;
@@ -38,14 +100,19 @@ static __attribute__((ms_abi)) u32 tl_hook(u32 kind, u64 a, u64 b, u64 *sp) {
     else { u64 o = *(u64 *)(kind == 2 ? a + 0x10 : a); if (o) ped = *(u64 *)(o + 8) & ~15ull; }
     if (!ped || ped == player || *(u8 *)(ped + 0x30) != 3) return 0;
     if (kind == 3 && (u32)b != 8) return 0;
-    if (!*(volatile u32 *)(tl_ring + 1)) return 0;
+    if (!tl_want) return 0;
     u32 id = *(u32 *)(ped + 0x9C), k = 0;
-    for (; k < TL_PEDS; k++) if (tl_gunmen[k] == id) break;
+    /* a gun leaving the hands: anyone in a fight; the other questions: those who have used their gun */
+    volatile u32 *who = kind == 1 || kind == 5 ? tl_fighters : tl_gunmen;
+    for (; k < TL_PEDS; k++) if (who[k] == id) break;
     if (k == TL_PEDS || !id) return 0;
     const float *p = *(const float **)(ped + 0xF0), *q = *(const float **)(player + 0xF0);
     if (!p || !q) return 0;
     float x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2], d2 = x * x + y * y + z * z;
     if (!(d2 < 3600.0f)) return 0;
+    if (!*(volatile u32 *)(tl_ring + 1) && !tl_in_area(id)) return 0;
+    if (kind == 5) { if (tl_wanted) tl_redraw(a, id, (u32)d2); return 0; }
+    if (kind >= 3 && tl_gaveup(id, *(volatile u32 *)(tl_base + 0xABBEF40u))) return 0;
     if (kind == 4) { u32 w = __atomic_fetch_add((volatile u32 *)tl_ring, 1, __ATOMIC_SEQ_CST) & TL_MASK; u32 *e = tl_ring + 16 + w * 8; e[0] = 11; e[1] = 1; e[2] = id; return 1; }
     static volatile u32 last[2][256];   /* the same refusal is written down once a second per character */
     u32 clock = *(volatile u32 *)(tl_base + 0xABBEF40u), skip = 0;
@@ -102,8 +169,9 @@ static void tl_tick(u64 t0, int inside) {
         logs("  cops_fire_inside = "); logd((u64)force); logs(force && on != 1 ? " (could not start)\r\n" : "\r\n");
     }
     if (tl_force) *(volatile u32 *)(tl_force - 40) = (u32)(force && inside);
+    if (g_equip) *(volatile u64 *)(g_equip - 344) = on > 0 && force ? (u64)tl_equip : 0;
     if (on < 0) return;
-    *(volatile u32 *)(tl_ring + 1) = (u32)(force && inside);
+    *(volatile u32 *)(tl_ring + 1) = (u32)(force && inside); tl_want = (u32)force;
     u64 now = GetTickCount64();
     u32 w = *(volatile u32 *)tl_ring;
     w = w > 16 ? w - 16 : 0;   /* the newest entries may still be being written */
@@ -150,10 +218,16 @@ static void tl_tick(u64 t0, int inside) {
             p->rdyn[k]++;
         }
     }
+    { u64 pl = *(volatile u64 *)(tl_base + PED_RVA), q = pl ? ((__attribute__((ms_abi)) u64 (*)(u64))(tl_base + 0x53C150u))(pl) : 0; tl_wanted = q ? *(u32 *)(q + 0x5F2C) : 0; }
     for (int i = 0; i < TL_PEDS; i++) tl_gunmen[i] = tl_p[i].seen && tl_p[i].ammot && now - tl_p[i].combat < 10000 ? tl_p[i].id : 0;
+    for (int i = 0; i < TL_PEDS; i++) tl_fighters[i] = tl_p[i].seen && tl_p[i].combat && now - tl_p[i].combat < (tl_wanted ? 60000u : 10000u) ? tl_p[i].id : 0;
     for (; tl_ev && evrd < 1024 && evrd < tl_nev && tl_ev[evrd].ready; evrd++) {
         TLEV *e = &tl_ev[evrd]; tl_q = 0;
-        tl_s("W "); tl_d((long long)((now - t0) / 1000)); tl_s(" "); tl_h(e->id);
+        tl_s(e->kind >= 6 ? "G " : "W "); tl_d((long long)((now - t0) / 1000)); tl_s(" "); tl_h(e->id);
+        if (e->kind == 6) { tl_s(" EMPTY HANDS, asked to draw; state "); tl_d(e->val); tl_s(" may change weapon "); tl_d(e->how & 255); tl_s(" disarmed "); tl_d(e->how >> 8 & 255); tl_s(" busy "); tl_d(e->how >> 16); tl_s(" marks "); tl_h(e->from); tl_s(" weapons asked "); tl_d(e->to >> 16); tl_s(" yes "); tl_d(e->to >> 8 & 255); tl_s(" made yes "); tl_d(e->to & 255); tl_s(" injury "); tl_d(e->hurt); tl_s(" dist2 "); tl_d(e->dist); }
+        else if (e->kind == 8) { tl_s(" the game said NO to his own gun, now yes; last check says "); tl_d(e->val); tl_s(" options "); tl_h(e->from); tl_s(" "); tl_h(e->to); tl_s(" "); tl_h(e->how); }
+        else if (e->kind == 7) { tl_s(" HAS HIS GUN OUT again after ms "); tl_d(e->val); tl_s(" asked times "); tl_d(e->from); tl_s(" dist2 "); tl_d(e->dist); }
+        if (e->kind >= 6) { tl_s("\r\n"); if (g_detail) logs(tl_line); continue; }
         tl_s(e->kind == 1 ? " weapon change, moves " : e->kind == 2 ? " put all away asked, type " : " MELEE STATE refused, was in state "); tl_d(e->val);
         if (e->kind == 1) { tl_s(" slot "); tl_d((int)e->from); tl_s(" -> "); tl_d((int)e->to); tl_s(" how "); tl_d(e->how); tl_s(e->refused ? " REFUSED" : " let go"); }
         tl_s(" injury "); tl_d(e->hurt); tl_s(" dist2 "); tl_d(e->dist); tl_s(" from:");

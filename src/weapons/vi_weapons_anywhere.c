@@ -84,12 +84,13 @@ static int peek(u64 addr, void *out, SIZE_T n) {
 }
 static int same(const u8 *a, const u8 *b, u32 n) { while (n--) if (*a++ != *b++) return 0; return 1; }
 
-static int fix_on[25];
+static int fix_on[28];
+static u8 *g_dl; static u32 g_dl_len; static volatile u64 *g_pp[32]; static int g_npp, g_nway; static volatile u64 *g_pickin, *g_leavein, *g_animin, *g_deadin, *g_dyin, *g_posein, *g_deafin, *g_way[8]; static volatile u32 g_focus[16], g_fled[512];
 static volatile u8 *g_mel[2]; static int g_nmel;
 static volatile u8 *g_rwatch[2]; static int g_nrw;
-static volatile u8 *g_tl[14]; static u64 tl_base; static int g_ntl;
+static volatile u8 *g_tl[16]; static u64 tl_base; static int g_ntl;
 static volatile u8 *tl_force;
-static volatile u8 *g_flag[3], *g_shot, *g_atk, *g_probe; static int g_nflag;
+static volatile u8 *g_flag[3], *g_shot, *g_atk, *g_probe, *g_ask, *g_equip; static int g_nflag;
 static u32 g_f20; static u64 g_zfon[3]; static volatile u64 *g_zfonp[3];
 static volatile u64 *g_z1, *g_z2;
 /* test35: parts 1 and 3 of fix 20 are switched on only while fix 18 sees the zone's per-frame weapon block (the player
@@ -130,6 +131,8 @@ static void options(void) {
     g_f20 = GetPrivateProfileIntW(L"WeaponsAnywhere", L"fix20", 2, g_ini);
     fix_on[20] = all && g_f20 != 0;
     fix_on[24] = all && GetPrivateProfileIntW(L"WeaponsAnywhere", L"fix24", 1, g_ini) != 0;
+    fix_on[25] = all && GetPrivateProfileIntW(L"WeaponsAnywhere", L"hit_friends", 1, g_ini) != 0;
+    fix_on[27] = all;
     fix_on[23] = all && GetPrivateProfileIntW(L"WeaponsAnywhere", L"fix23", 0, g_ini) != 0;
     fix_on[22] = all && GetPrivateProfileIntW(L"WeaponsAnywhere", L"indoor_rules", 1, g_ini) != 0;   /* 2.3 */
     fix_on[18] = all && GetPrivateProfileIntW(L"WeaponsAnywhere", L"fix18", 1, g_ini) != 0;
@@ -170,15 +173,15 @@ static u64 find_game(void) {
     return 0;
 }
 
-_Static_assert(CAVE_BYTES <= 0x10000, "cave allocation too small");
+_Static_assert(CAVE_BYTES <= 0x20000, "cave allocation too small");
 /* Memory within rel32 reach of the image for the caves. */
 static u8 *alloc_near(u64 base) {
     u64 above = (base + GAME_SIZE + 0xFFFF) & ~0xFFFFull, below = base & ~0xFFFFull;
     for (u64 i = 0; i < 0x4000; i++) {
-        void *p = VirtualAlloc((void *)(above + i * 0x10000), 0x10000, 0x3000, 0x40);
+        void *p = VirtualAlloc((void *)(above + i * 0x10000), 0x20000, 0x3000, 0x40);
         if (p) return p;
-        if (below > (i + 1) * 0x10000 + 0x10000) {
-            p = VirtualAlloc((void *)(below - (i + 1) * 0x10000), 0x10000, 0x3000, 0x40);
+        if (below > (i + 2) * 0x10000 + 0x10000) {
+            p = VirtualAlloc((void *)(below - (i + 2) * 0x10000), 0x20000, 0x3000, 0x40);
             if (p) return p;
         }
     }
@@ -260,6 +263,7 @@ static int patch(u64 base) {
         } else logs("  off  npc_rules (ini)\r\n");
         g_rawrules = (volatile u32 *)(c - 64);
     }
+    for (u32 i = 0; i < NP; i++) if (PATCHES[i].rva == 0xA48530 && fix_on[5] && cave) g_equip = cave + PATCHES[i].cave_off + PATCHES[i].cave_len;
     for (u32 i = 0; i < NP; i++) if (PATCHES[i].fix == 13 && fix_on[13] && cave) {
         u8 *c = cave + PATCHES[i].cave_off + PATCHES[i].cave_len;
         g_curscript = (volatile u32 *)(c - 16);
@@ -286,11 +290,12 @@ static int patch(u64 base) {
             else if (PATCHES[i].rva == 0x103CD40) g_probe = end;
             else if (PATCHES[i].rva == 0x50B1FF0 || PATCHES[i].rva == 0x4E8D27 || PATCHES[i].rva == 0x4E8D3C || PATCHES[i].rva == 0x4E8DC8 || PATCHES[i].rva == 0x1415826
                      || PATCHES[i].rva == 0x4E8CAB || PATCHES[i].rva == 0x4E8DA4 || PATCHES[i].rva == 0xA368B0 || PATCHES[i].rva == 0x50AA2CD
-                     || PATCHES[i].rva == 0x50A9FE4 || PATCHES[i].rva == 0x50AA0E1 || PATCHES[i].rva == 0x11390A0 || PATCHES[i].rva == 0x1A899A0 || PATCHES[i].rva == 0xA42280) {
+                     || PATCHES[i].rva == 0x50A9FE4 || PATCHES[i].rva == 0x50AA0E1 || PATCHES[i].rva == 0x11390A0 || PATCHES[i].rva == 0x1A899A0 || PATCHES[i].rva == 0xA42280 || PATCHES[i].rva == 0xA46D60) {
                 /* address of the hook's ring pointer: the slot right before its patch slots */
-                if (g_ntl < 14) g_tl[g_ntl++] = end - 8 * (PATCHES[i].nslots + 1);
+                if (g_ntl < 16) g_tl[g_ntl++] = end - 8 * (PATCHES[i].nslots + 1);
                 if (PATCHES[i].rva == 0x1415826) tl_force = end;
             }
+            else if (PATCHES[i].rva == 0x577830) g_ask = end;
             else if (g_nflag < 3) g_flag[g_nflag++] = end;
         }
     for (u32 i = 0; i < NP; i++) if (PATCHES[i].fix == 24 && fix_on[24] && cave) {
@@ -305,6 +310,25 @@ static int patch(u64 base) {
         ht_head = GetPrivateProfileIntW(L"WeaponsAnywhere", L"headshot_kill", 1, g_ini) != 0;
         ht_log = GetPrivateProfileIntW(L"WeaponsAnywhere", L"hit_log", 0, g_ini) != 0;
         *(volatile u64 *)(end - 24) = (u64)ht_post; *(volatile u64 *)(end - 32) = (u64)ht_pre;
+    }
+    for (u32 i = 0; i < NP; i++) if (PATCHES[i].fix == 27 && PATCHES[i].kind == 'h' && fix_on[27] && cave) {
+        if (PATCHES[i].rva == 0x5504C00) { g_dl = cave + PATCHES[i].cave_off; g_dl_len = PATCHES[i].cave_len; continue; }
+        if (g_nway < 8) g_way[g_nway++] = (volatile u64 *)(cave + PATCHES[i].cave_off + PATCHES[i].cave_len - 8 * (PATCHES[i].nslots + 1));   /* 'always', set in doorlock.h */
+    }
+    for (u32 i = 0; i < NP; i++) if (fix_on[25] && fix_on[PATCHES[i].fix] && cave) {   /* fix 25: where the hooks keep the partner, and before that the shared times (partner.h) */
+        static const u32 both[] = {0x4FE0120, 0x5E4A60, 0xEA1AF5, 0x37B5747, 0x36AFB10, 0x37B9196, 0x2CBEF6D, 0x20E5047, 0x20EAF56, 0x20EC677, 0x20DEDF4, 0x871795, 0x87F9E7, 0xC44620, 0x625430, 0x2D604FF, 0x2D60737, 0x36D9E5A, 0x36C1AE0, 0x1743130, 0x53242E0};
+        volatile u64 *d = (volatile u64 *)(cave + PATCHES[i].cave_off + PATCHES[i].cave_len - 8 * (PATCHES[i].nslots + 1));
+        if (PATCHES[i].rva == 0xD1C240) { d[-6] = (u64)g_focus; g_pp[g_npp++] = d - 5; continue; }   /* he may attack the player character while he fights */
+        if (PATCHES[i].rva == 0x369F2F0 || PATCHES[i].rva == 0x369F36C) { g_pp[g_npp++] = d; continue; }
+        if (PATCHES[i].rva == 0x12896A8) { *d = (u64)g_focus; continue; }   /* people in clubs: letreact, leavenow, pick */
+        if (PATCHES[i].rva == 0x33C09C0) { static u32 busy[1024]; *d = (u64)g_focus; g_leavein = d - 2; d[-3] = (u64)busy; continue; }
+        if (PATCHES[i].rva == 0x4A38160) { *d = (u64)g_focus; g_animin = d - 2; d[-3] = (u64)ht_ped; d[-4] = (u64)g_fled; continue; }   /* people a script put there: animstop, nopose, deadpose, dyingstate, notdeaf */
+        if (PATCHES[i].rva == 0x1120AE1) { *d = (u64)g_fled; g_posein = d - 2; d[-3] = (u64)ht_ped; continue; }
+        if (PATCHES[i].rva == 0x17DE0F0) { g_deadin = d - 1; d[-2] = (u64)ht_ped; continue; }
+        if (PATCHES[i].rva == 0x17DEDF0) { g_dyin = d - 1; d[-2] = (u64)ht_ped; continue; }
+        if (PATCHES[i].rva == 0x53242E0) g_deafin = d - 3;
+        if (PATCHES[i].rva == 0xEA1AF5) g_pickin = d - 3;
+        for (u32 k = 0; k < sizeof both / sizeof *both; k++) if (PATCHES[i].rva == both[k]) { d[-1] = (u64)g_focus; g_pp[g_npp++] = d; }
     }
     for (u32 i = 0; i < NP; i++) if (PATCHES[i].fix == 3 && fix_on[3] && cave)
         g_atk = cave + PATCHES[i].cave_off + PATCHES[i].cave_len;
@@ -333,8 +357,8 @@ static int patch(u64 base) {
     /* the cave page stays writable: fix 11 keeps its counters there */
     if (cave) FlushInstructionCache(GetCurrentProcess(), cave, 0x4000);
     g_cave = cave;
-    for (int f = 1; f < 25; f++) {
-        if (f == 14 || f == 21) continue;   /* numbers no longer used */
+    for (int f = 1; f < 28; f++) {
+        if (f == 14 || f == 21 || f == 26) continue;   /* numbers no longer used */
         logs(fix_on[f] ? "  on   fix " : "  off  fix "); logd((u64)f); logs(": "); logs(FIX_NAME[f]); logs("\r\n");
     }
     return made;
@@ -376,6 +400,8 @@ static void pcomp_tick(u64 base) {
 /* 2.3: while the player is inside a restricted building the listed area rules are answered 'no' for everyone;
    each (rule, asked by) is logged once, inside and outside separately */
 #include "tasklog.h"
+#include "partner.h"
+#include "doorlock.h"
 static void rwatch_tick(u64 t0) {
     static u32 rd[2], msk[3]; static u64 seen[400]; static int ns, got, was;
     if (!g_nrw) return;
@@ -388,12 +414,23 @@ static void rwatch_tick(u64 t0) {
     u32 v[3] = {0, 0, 0}; if (g_rawrules) for (int i = 0; i < 3; i++) v[i] = g_rawrules[i];
     static u32 cl[3]; static int gotc; if (!gotc) { rule_list(L"area_rules_clear", L"0,1,4,5,6,8,9,10,11,13,14,22,23,25,26,28,31,32,34,38,40,46,47,49,50,54,55,56,59,62,70,75,80", cl, 0); gotc = 1; }
     int in = ((v[0] & cl[0]) | (v[1] & cl[1]) | (v[2] & cl[2])) != 0;
+    /* 2.4: still on for 20 s after leaving, so the police coming in through the door keep their guns out */
+    static u64 lastin; if (in) lastin = GetTickCount64(); else if (lastin && GetTickCount64() - lastin < 20000) in = 1;
+    for (int i = 0; i < 3; i++) tl_rules[i] = cl[i];
     if (in != was) { was = in; if (g_detail) { logs("  t="); logd((GetTickCount64() - t0) / 1000); logs(in ? "s indoor_rules: ON (inside)\r\n" : "s indoor_rules: off\r\n"); } }
     for (int h = 0; h < g_nflag; h++) *(volatile u32 *)(g_flag[h] - 24) = (u32)in;
     if (g_shot) *(volatile u32 *)(g_shot - 24) = (u32)in;
     if (g_atk) *(volatile u32 *)(g_atk - 24) = (u32)in;
     if (g_probe) *(volatile u32 *)(g_probe - 24) = (u32)in;
+    if (g_ask) *(volatile u32 *)(g_ask - 24) = (u32)in;
     if (g_allp) *g_allp = (u32)in;
+    if (g_pickin) *(volatile u32 *)g_pickin = (u32)in;
+    if (g_leavein) *(volatile u32 *)g_leavein = (u32)in;
+    if (g_animin) *(volatile u32 *)g_animin = (u32)in;
+    if (g_deadin) *(volatile u32 *)g_deadin = (u32)in;
+    if (g_dyin) *(volatile u32 *)g_dyin = (u32)in;
+    if (g_posein) *(volatile u32 *)g_posein = (u32)in;
+    if (g_deafin) *(volatile u32 *)g_deafin = (u32)in;
     tl_tick(t0, in); if (ht_log) ht_tick();
     static u32 slast[3];
     if (g_detail && g_seen && (g_seen[0] != slast[0] || g_seen[1] != slast[1] || g_seen[2] != slast[2])) {
@@ -463,6 +500,8 @@ static void monitor(void) {
         pcomp_tick(base_g);
         zone_tick();
         rwatch_tick(t0);
+        partner_tick();
+        dl_tick(t0);
     }
 }
 static u32 WINAPI later(void *arg) { (void)arg; monitor(); return 0; }
