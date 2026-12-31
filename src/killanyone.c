@@ -19,7 +19,7 @@ IMPORT HANDLE WINAPI GetModuleHandleW(const WCHAR *);
 IMPORT BOOL WINAPI DisableThreadLibraryCalls(HANDLE);
 IMPORT void WINAPI Sleep(u32);
 #include "ka.h"
-#define VERSION "1.4"
+#define VERSION "1.5"
 
 /* the compiler may emit calls to these */
 void *memcpy(void *d, const void *s, SIZE_T n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
