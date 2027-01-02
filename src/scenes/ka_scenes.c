@@ -1,7 +1,7 @@
 /* killanyone, part 'scenes' (made from VI Free Cutscene). GTA VI Xbox Series build 1.0.2.1.
    Always on ([Scenes] in killanyone.ini): the limits missions put on walking and running, zones the player character may not walk into, people in
    cutscenes can be hit, killed, taunted and robbed.
-   F3 (key = 3), or always_on = 1: free during cutscenes: the player character leaves the scene and keeps control, camera, weapons and HUD. F4 = first / third person.
+   F3 (key = 3), or always_on = 1: free during cutscenes: the player character leaves the scene and keeps control, camera, weapons and HUD.
    No C runtime: clang + lld-link against kernel32 only. */
 typedef unsigned long long u64; typedef unsigned int u32; typedef unsigned short u16; typedef unsigned char u8;
 typedef u64 SIZE_T; typedef int BOOL; typedef void *HANDLE; typedef unsigned short WCHAR;
@@ -40,7 +40,7 @@ static volatile u32 g_hold;                /* a mission holds the player charact
 static volatile u32 g_ghosts;              /* time: somebody who is in a scene is near */
 /* on by itself: see sig_see() */
 static volatile u32 sig_noctl, sig_nowpn; static volatile int spd_lim = 300; static u32 auto_on; static volatile u32 played;
-static volatile u32 k_free, k_cam, k_first, forced;                 /* set by the keys */
+static volatile u32 k_free, k_cam, forced;                 /* set by the keys */
 static volatile long g_busy;
 static volatile u32 *g_cavehud; static u32 g_view;
 static volatile u32 *g_cavefree;                   /* read by the hook at 0x5071920 */
@@ -156,9 +156,9 @@ static void no_skip(int on) {
 static u8 *may_hold(u64 ped) { u64 w = CALL(u64, 0x4F3A1D0u, u32)(*(u32 *)(ped + 0x9C)); return w ? (u8 *)(w + 0x1454) : 0; }
 static volatile u32 g_hold;
 static u32 *off_why(u64 ped) { u64 r = CALL(u64, F_INFO, u32)(*(u32 *)(ped + 0x9C)), p = r ? *(u64 *)(r + 0x1080) : 0; return p ? (u32 *)(p + 0xC4) : 0; }
-/* third person unless F4 asked for first person */
+/* the view the player has chosen for normal play */
 static void view(int on) {
-    if (on) { u64 w = CALL(u64, F_VIEW, void)(); CALL(void, F_VIEWSET, u32)(k_first ? 2 : w && *(u32 *)(w + 0xAC) <= 2 ? *(u32 *)(w + 0xAC) : 1); g_view = 1; }
+    if (on) { u64 w = CALL(u64, F_VIEW, void)(); CALL(void, F_VIEWSET, u32)(w && *(u32 *)(w + 0xAC) <= 2 ? *(u32 *)(w + 0xAC) : 1); g_view = 1; }
     else if (g_view) { CALL(void, F_VIEWCLEAR, void)(); g_view = 0; }
 }
 static u32 picks, free_at, tr_t; static volatile u32 tr_on, tr_tid, tr_force;      /* a gun is being picked at the wheel, on this thread */
@@ -1196,10 +1196,9 @@ static void loop(void) {
     HANDLE u = LoadLibraryW(L"user32.dll"); short(WINAPI *key)(int) = u ? (short(WINAPI *)(int))GetProcAddress(u, "GetAsyncKeyState") : 0;
     u32 was = 0; if (!key) logs("no keyboard: the keys do not work\r\n");
     for (;;) {
-        u32 now = 0; if (key) { if (key(0x6F + (int)o_key) & 0x8000) now |= 1; if ((key(0x73) & 0x8000) && !(key(0x12) & 0x8000)) now |= 2; }
+        u32 now = 0; if (key) { if (key(0x6F + (int)o_key) & 0x8000) now |= 1; }
         u32 hit = now & ~was; was = now;
         if (hit & 1) { sc_on ^= 1; if (sc_on) played = 1; stamp((u32)GetTickCount64()); logs(sc_on ? "key: free during cutscenes ON\r\n" : "key: free during cutscenes OFF\r\n"); if (o_beep) Beep(sc_on ? 1200 : 500, 120); }
-        if ((hit & 2) && was_cut) k_first ^= 1;
         Sleep(10);
     }
 }
