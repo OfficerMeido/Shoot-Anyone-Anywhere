@@ -49,7 +49,7 @@ bits 64
 .mate:
     mov edx, [rcx + 20]
     test edx, edx
-    jz .end
+    jz .nobody
     mov rax, [rel now]
     mov eax, [rax]
     or eax, 1
@@ -150,6 +150,9 @@ bits 64
     mov ecx, [rbp + 0x9C]
     call [rel send]
     lock inc qword [rel count]
+    jmp .end
+.nobody:                            ; no taunt, or 'the partner' is another one now: the count begins anew
+    mov dword [rel n], 0
 .end:
     add rsp, 0xA0
     pop rbp
