@@ -11,7 +11,7 @@ It also lets Lucia and Jason taunt and fight each other, makes people in clubs r
 
 ## Cutscenes
 
-**Press F3** to turn free cutscenes on, and F3 again to turn them off. A high tone means on, a low tone means off. While it is on you keep control in cutscenes and when a mission takes it away: walk, drive, fight, move the camera, with the normal HUD and the weapon wheel. F4 switches between first and third person during a scene. To skip a cutscene, turn it off first. To have it always on, set `always_on = 1` under `[Scenes]` in `killanyone.ini`. To use another key, set `key` there (`key = 5` is F5). F6 is not a good choice: the loader uses it to show the mouse pointer.
+**Press F3** to turn free cutscenes on, and F3 again to turn them off. A high tone means on, a low tone means off. While it is on you keep control in cutscenes and when a mission takes it away: walk, drive, fight, move the camera, with the normal HUD and the weapon wheel. To skip a cutscene, turn it off first. To have it always on, set `always_on = 1` under `[Scenes]` in `killanyone.ini`. To use another key, set `key` there (`key = 5` is F5). F6 is not a good choice: the loader uses it to show the mouse pointer.
 
 While you are free in a cutscene you still hear the people in it. Their voices get softer when you walk away and are gone at about 25 metres. Your own character's lines in the cutscene are silent. Most cutscenes have one sound for everybody's dialog, so as soon as you hit, taunt, provoke, rob or kill one of them, the rest of the cutscene's dialog is silent. Everyone can still shout, answer and fight as usual. `mute_scene_audio = 2` in the settings file silences the whole cutscene, and `0` keeps all of its sound on.
 
@@ -122,7 +122,7 @@ Close the game before you change the file.
 | Setting | Default | What it does |
 |---|---|---|
 | `always_on` | `0` | `1`: free during cutscenes from the start. F3 still turns it off and on |
-| `key` | `3` | The key, as a number: `3` is F3, `5` is F5. Don't use `4` (view) or `6` (the loader's mouse pointer) |
+| `key` | `3` | The key, as a number: `3` is F3, `5` is F5. Don't use `6` (the loader's mouse pointer) |
 | `beep` | `1` | A short tone when you press the key |
 | `mute_scene_audio` | `1` | `1`: while you are free you hear the people still in the scene, softer with the distance. `2`: the whole cutscene is silent. `0`: all of its sound stays on |
 | `no_mission_limits` | `1` | Missions do not slow the player character down or force a way of walking |
@@ -165,7 +165,7 @@ Close the game before you change the file.
 
 ## Virus scanners
 
-Some scanners may flag the mod. It changes the game's code in memory while the game runs, and the file is new and unsigned, which scanners distrust. It has no network code and starts no programs. The only keys it looks at are F4 and the free cutscene key (F3). It only writes its log file next to the mod. The full source is in `src`, so you can check it and build it yourself.
+Some scanners may flag the mod. It changes the game's code in memory while the game runs, and the file is new and unsigned, which scanners distrust. It has no network code and starts no programs. The only key it looks at is the free cutscene key (F3). It only writes its log file next to the mod. The full source is in `src`, so you can check it and build it yourself.
 
 ## How it works
 
