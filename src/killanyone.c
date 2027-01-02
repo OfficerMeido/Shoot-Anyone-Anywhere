@@ -1,5 +1,5 @@
 /* killanyone for VODKA (GTA VI Xbox Series build 1.0.2.1, game_scarlett_master.exe): VI Weapons Anywhere 2.3, VI Cover 1.0 and
-   VI No Movement Restriction 1.0 in one .asi. Each part keeps its own source file, its own thread and its own section in
+   VI No Movement Restriction 1.0 and VI Free Cutscene in one .asi. Each part keeps its own source file, its own thread and its own section in
    killanyone.ini (optional: without it everything recommended is on); this file starts them and holds what they share (log, lock, check for the separate mods).
    No C runtime: built with clang (x86_64-pc-windows-msvc) + lld-link against kernel32 only. */
 typedef unsigned long long u64;
@@ -19,7 +19,8 @@ IMPORT HANDLE WINAPI GetModuleHandleW(const WCHAR *);
 IMPORT BOOL WINAPI DisableThreadLibraryCalls(HANDLE);
 IMPORT void WINAPI Sleep(u32);
 #include "ka.h"
-#define VERSION "1.5"
+volatile unsigned long long ka_foe; volatile unsigned ka_foe_at, ka_fight;
+#define VERSION "1.6"
 
 /* the compiler may emit calls to these */
 void *memcpy(void *d, const void *s, SIZE_T n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
@@ -33,8 +34,8 @@ void ka_lock(void) { lock(&g_wlock); }
 void ka_unlock(void) { unlock(&g_wlock); }
 
 static HANDLE g_file = (HANDLE)-1;
-static struct { u32 n; char b[1000]; } g_line[4];
-static const char *const g_mark[4] = {"[weapons]  ", "[cover]    ", "[movement] ", ""};
+static struct { u32 n; char b[1000]; } g_line[5];
+static const char *const g_mark[5] = {"[weapons]  ", "[cover]    ", "[movement] ", "[scenes]   ", ""};
 static void flush(int p) {
     u32 w, k = 0; char o[1020];
     for (const char *m = g_mark[p]; *m; m++) o[k++] = *m;
@@ -52,8 +53,8 @@ void ka_log(int p, const char *s) {
 }
 
 int ka_standalone(int p) {
-    static const WCHAR *const name[4] = {L"VI-WeaponsAnywhere.asi", L"VI-Cover.asi", L"VI-NoMovementRestriction.asi", L"NoMovementRestrictions.asi"};
-    for (int i = p; i < (p == KA_MOVEMENT ? 4 : p + 1); i++) if (GetModuleHandleW(name[i])) {
+    static const WCHAR *const name[5] = {L"VI-WeaponsAnywhere.asi", L"VI-Cover.asi", L"VI-NoMovementRestriction.asi", L"VI-FreeCutscene.asi", L"NoMovementRestrictions.asi"};
+    for (int i = p; i < 5; i += p == KA_MOVEMENT ? 2 : 5) if (GetModuleHandleW(name[i])) {
         ka_log(p, "OFF: "); char c[2] = {0, 0}; for (const WCHAR *q = name[i]; *q; q++) { c[0] = (char)*q; ka_log(p, c); }
         ka_log(p, " is installed too and does this job. killanyone already has it built in: remove the separate mod.\r\n");
         return 1;
@@ -61,7 +62,7 @@ int ka_standalone(int p) {
     return 0;
 }
 
-void ka_start_weapons(HANDLE), ka_start_cover(HANDLE), ka_start_movement(HANDLE);
+void ka_start_weapons(HANDLE), ka_start_cover(HANDLE), ka_start_movement(HANDLE), ka_start_scenes(HANDLE);
 BOOL WINAPI DllMain(HANDLE inst, u32 reason, void *res) {
     (void)res;
     if (reason == 1) {
@@ -72,9 +73,9 @@ BOOL WINAPI DllMain(HANDLE inst, u32 reason, void *res) {
         int have = GetFileAttributesW(m) != 0xFFFFFFFFu;
         const WCHAR *el = L".log"; for (u32 i = 0; i < 5; i++) m[dot + i] = el[i];
         g_file = CreateFileW(m, 0x40000000, 1, 0, 2, 0x80, 0);   /* GENERIC_WRITE, share read, CREATE_ALWAYS */
-        ka_log(KA_MAIN, "killanyone " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1): weapons anywhere, cover and no movement restrictions\r\n");
+        ka_log(KA_MAIN, "killanyone " VERSION " for VODKA and Tequila (GTA VI Xbox Series 1.0.2.1): weapons anywhere, cover, no movement restrictions, scenes\r\n");
         ka_log(KA_MAIN, have ? "settings: from the .ini next to the mod\r\n" : "settings: built in, everything on (no .ini needed)\r\n");
-        ka_start_movement(inst); ka_start_weapons(inst); ka_start_cover(inst);
+        ka_start_movement(inst); ka_start_weapons(inst); ka_start_cover(inst); ka_start_scenes(inst);
     }
     return 1;
 }

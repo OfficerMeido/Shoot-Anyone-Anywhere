@@ -20,3 +20,6 @@ VirtualAlloc
 VirtualProtect
 VirtualQuery
 WriteFile
+Beep
+LoadLibraryW
+GetProcAddress
